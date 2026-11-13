@@ -596,6 +596,7 @@ here.
 | kind | what it is |
 |---|---|
 | `netlist` | any board, from its KiCad netlist export: `netlist = "board.net"`, relative to the project file; it starts from the base registry |
+| `p2-ec` | the Parallax P2-EC module from its bundled netlist, every P2 I/O on its card edge, every part placed but the processor, `U100` |
 | `p2-ec32mb` | the Parallax P2-EC32MB module from its bundled netlist, every part placed but the processor, `U100` |
 <!-- board-kinds:end -->
 
@@ -1108,8 +1109,9 @@ them:
   connector (a `J`, `P` or `CN` designator, a `Conn…` symbol) is listed with
   the same table under "need a model", so the pins a mate will land on are
   in front of you before it has its `boundary` entry.
-- `embsim survey --kind p2-ec32mb` lists a board kind the catalog ships the
-  same way, surveyed with the registry a project builds it with.
+- `embsim survey --kind p2-ec` (or `p2-ec32mb`) lists a board kind the
+  catalog ships the same way, surveyed with the registry a project builds it
+  with.
 
 Put the two lists side by side. Where the two connectors name each pin
 alike (the same signal name on the same number, or the same net name),
@@ -1170,6 +1172,13 @@ kind = "boundary"
 a = "EC32.J203"
 b = "EDGE.J3"
 ```
+
+The plain P2-EC (`kind = "p2-ec"`, `boards/projects/p2ec-carrier.toml`)
+has no PSRAM, so its netlist declares all 80 fingers: every P2 I/O on the
+finger its label names, `V40` and `V48` on their bank rails. Its `J203`
+mates with `J3` pin for pin, and a carrier signal on `P40`–`P57` (the Edge
+board's host serial on `P53`/`P55`, fingers 61 and 59) reaches the
+processor, which on the P2-EC32MB it does not.
 
 **The force cable.** The carrier's `J9` ("Force", a six-way Molex 43045)
 and the add-on's `J1` ("MCU", a five-way 2.54 mm header) share no pin names
@@ -2069,7 +2078,7 @@ start a crate (`--catalog`) or add to a project (`--add-to`). Without
 to it:
 
 ```text
-error: board BOARD: unknown kind "rig-board"; the board kinds are "netlist", "p2-ec32mb". A kind a project's catalog crate adds is surveyed with the project: embsim survey --project FILE --kind rig-board (PROJECTS.md §10)
+error: board BOARD: unknown kind "rig-board"; the board kinds are "netlist", "p2-ec", "p2-ec32mb". A kind a project's catalog crate adds is surveyed with the project: embsim survey --project FILE --kind rig-board (PROJECTS.md §10)
 ```
 
 The starter project `new --catalog` writes names a crate that holds only

@@ -891,7 +891,7 @@ fn a_kind_only_a_project_adds_is_surveyed_through_the_project() {
     assert_says(
         &stderr(&tool),
         &[
-            "unknown kind \"yourproject-board\"; the board kinds are \"netlist\", \"p2-ec32mb\"",
+            "unknown kind \"yourproject-board\"; the board kinds are \"netlist\", \"p2-ec\", \"p2-ec32mb\"",
             "embsim survey --project FILE --kind yourproject-board",
         ],
     );

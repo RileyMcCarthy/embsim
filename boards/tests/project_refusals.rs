@@ -144,7 +144,7 @@ fn an_unknown_board_kind_is_refused_naming_the_board_kinds() {
     let message = refused("[[board]]\nname = \"B\"\nkind = \"p2-ec64\"\n");
     assert_says(
         &message,
-        &["board B: unknown kind \"p2-ec64\"; the board kinds are \"netlist\", \"p2-ec32mb\""],
+        &["board B: unknown kind \"p2-ec64\"; the board kinds are \"netlist\", \"p2-ec\", \"p2-ec32mb\""],
     );
 }
 

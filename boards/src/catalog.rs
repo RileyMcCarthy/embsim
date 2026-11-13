@@ -3,9 +3,9 @@
 //! # Kinds
 //!
 //! The board kinds are `netlist`, any board from its KiCad netlist export
-//! (`netlist = "board.net"`), and `p2-ec32mb`, the Parallax P2-EC32MB module
-//! ([`crate::ec32mb`]) with its processor slot `U100` left for a
-//! `[[board.model]]`.
+//! (`netlist = "board.net"`), and the two Parallax P2 Edge modules, `p2-ec`
+//! ([`crate::p2ec`]) and `p2-ec32mb` ([`crate::ec32mb`]), each with its
+//! processor slot `U100` left for a `[[board.model]]`.
 //!
 //! A `[[board.model]]` names a part kind for every part its key reaches.
 //! Each part kind is one model in `embsim-models` (or this crate) with the
@@ -33,8 +33,8 @@
 //! manufacturer part numbers its datasheet and provenance name, with its
 //! default pin table. Two kinds are never placed by number: the processor,
 //! whose core is the thing under test, and a card socket, whose card is. A
-//! board kind's own registrations (the P2-EC32MB's, keyed on its netlist's
-//! values) stay with that board.
+//! board kind's own registrations (the P2 Edge modules', keyed on their
+//! netlists' values) stay with that board.
 //!
 //! # The guide
 //!
@@ -102,8 +102,10 @@ use embsim_models::supervisor::{
     self, DetectorPin, VoltageDetector, STM1061_PINS_BY_FUNCTION, STM1061_PINS_SOT23,
 };
 
-use crate::ec32mb::{self, Ec32mb};
+use crate::ec32mb::Ec32mbVariant;
+use crate::edge_module::{EdgeModule, Variant};
 use crate::p2::{self, p2x8c4m64p_pins, HeldInResetCores, P2Package};
+use crate::p2ec::P2EcVariant;
 
 /// The board kinds, part kinds and base registry this crate ships.
 #[derive(Debug, Default, Clone, Copy)]
@@ -111,11 +113,28 @@ pub struct StandardCatalog;
 
 /// The catalog board kinds, as someone choosing one reads them.
 fn board_kinds() -> Vec<KindInfo> {
-    vec![KindInfo::new(
-        "p2-ec32mb",
-        "the Parallax P2-EC32MB module from its bundled netlist, every part placed but the \
-         processor, `U100`",
-    )]
+    vec![
+        KindInfo::new(
+            "p2-ec",
+            "the Parallax P2-EC module from its bundled netlist, every P2 I/O on its card edge, \
+             every part placed but the processor, `U100`",
+        ),
+        KindInfo::new(
+            "p2-ec32mb",
+            "the Parallax P2-EC32MB module from its bundled netlist, every part placed but the \
+             processor, `U100`",
+        ),
+    ]
+}
+
+/// A P2 Edge module as a catalog board: its bundled netlist and the
+/// registry the module builds with, the processor slot left for the
+/// project — `U100` is the part its survey names.
+fn edge_module<V: Variant>() -> CatalogBoard {
+    CatalogBoard::with_registry(
+        netlist::parse(V::NETLIST).expect("the bundled module netlist parses"),
+        EdgeModule::<V>::new().registry(),
+    )
 }
 
 /// One part kind: its name, what it is, and how it registers.
@@ -355,12 +374,8 @@ impl Catalog for StandardCatalog {
 
     fn board(&self, spec: &BoardSpec) -> Result<CatalogBoard, ProjectError> {
         match spec.kind.as_str() {
-            "p2-ec32mb" => Ok(CatalogBoard::with_registry(
-                netlist::parse(ec32mb::NETLIST).expect("the bundled EC32 netlist parses"),
-                // The module as `Ec32mb` builds it, the processor slot left
-                // for the project: `U100` is the part its survey names.
-                Ec32mb::new().registry(),
-            )),
+            "p2-ec" => Ok(edge_module::<P2EcVariant>()),
+            "p2-ec32mb" => Ok(edge_module::<Ec32mbVariant>()),
             other => Err(ProjectError::message(format!(
                 "board {}: unknown kind {other:?}",
                 spec.name

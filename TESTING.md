@@ -280,12 +280,23 @@ cargo test -p embsim-models --lib stepper_motor
 # not, one key twice, one supply name twice, a mate that does not fit, and
 # the MaD machine's three-board project waiting on its two unmodelled parts.
 cargo test -p embsim-boards --test ec32_project --test project_refusals --test mates
+# The P2-EC (`boards/netlists/p2_ec.net`, `boards/src/p2ec.rs`), build only:
+# every P2 I/O on the card-edge finger its label names (P40-P57 on 76-69,
+# 66-59, 56 and 55), every finger wired, each bank-supply finger on its
+# LDO's output; P53/P55 on fingers 61/59 here and on no finger of the
+# P2-EC32MB; the LEDs on P56/P57, the flash and card on P58-P61, the clock,
+# reset and supply; the `p2-ec` kind equal to the library module, its
+# netlist's checklist, and the carrier file's switch positions.
+cargo test -p embsim-boards --test p2ec_project
 # Live, stepped, each its own binary: the EC32 netlist project's power tree
 # from the carrier's fingers (every rail equal to the library module's); the
 # DS2 add-on project on its bench supplies (its ADC's protocol thread lives
 # for the process, rule 5); two boards joined connector to connector, a pad
 # on one read through the other's resistor.
 cargo test -p embsim-boards --test ec32_project_power --test ds2_project --test board_to_board
+# Live, stepped, its own binary: the P2-EC carrier project's eight bank-supply
+# fingers at 3.3 V and both buck rails at their dividers' setpoints.
+cargo test -p embsim-boards --test p2ec_project_power
 # The MaD machine's three boards as a project (`boards/projects/edge-ec32-ds2.toml`),
 # with the Edge board's RS-422 pair given the board tests' models: its mates
 # join what the machine tests' hand-written harnesses join (build only), and
@@ -318,7 +329,8 @@ cargo test -p embsim-boards --test guide_quotes
 # project that does not name it surveyed; a core and a base part number
 # the same; what a set refuses when a catalog joins; an added kind refused
 # on a part it is not before its catalog is asked; a board kind's own
-# entries, and a project entry replacing one.
+# entries, and a project entry replacing one; an added core seated in
+# either P2 Edge module's processor.
 cargo test -p embsim-boards --test catalog_set
 # The standard bench component kinds, stepped, each its own binary: a
 # scripted source's steps landing at their instants across a divider (read a
@@ -335,7 +347,7 @@ cargo test -p embsim-boards --test scripted_source --test host_serial
 # survey the EC32's netlist (every connector pin, what needs a model and what
 # could be it, the pin table that fits), the Edge board's (the two parts no
 # kind is for, the socket offered as a connector, a symbol and a part number
-# that name two parts) and the p2-ec32mb kind; `new` then `check` for the header
+# that name two parts) and the p2-ec and p2-ec32mb kinds; `new` then `check` for the header
 # board, the DS2 add-on (refused with its survey until its stub is filled)
 # and the EC32 (the pin tables the hand-written project chooses); `run` of
 # the EC32 project for 10 ms, its rails up, the build's findings apart and

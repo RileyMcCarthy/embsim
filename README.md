@@ -202,7 +202,7 @@ and refused.
                       │
    command       embsim-cli        embsim survey / new / check / run; the runner
                       │
-   boards        embsim-boards     off-the-shelf modules (P2-EC32MB) and the P2 package
+   boards        embsim-boards     off-the-shelf modules (P2-EC, P2-EC32MB) and the P2 package
    cpu           embsim-p2-qemu    QEMU Propeller 2, pads on nets
    host          embsim-cdp        the host's Chrome, its pages metered over DevTools
                       │
@@ -226,7 +226,7 @@ place the two meet.
 | `embsim-models` | [`models/`](models) | Device models: ADS122U04, serial NOR flash, SD card, FAT16, regulators, gates, oscillators |
 | `embsim-p2-qemu` | [`p2-qemu/`](p2-qemu) | The QEMU Propeller 2 target as a board component: boots the real ROM off a flash on the board's nets, with QEMU in a `qemu-system-p2` of its own. Carries the `target/p2` sources that program is built from |
 | `embsim-cdp` | [`cdp/`](cdp) | The host's Chrome as a bench component, `chrome-cdp`: its pages' Web Serial on a host's serial line, every page's and dedicated worker's clock metered by the board's over the Chrome DevTools Protocol |
-| `embsim-boards` | [`boards/`](boards) | The P2-EC32MB from its vendor netlist, the P2 package a core sits in, and the standard catalog of board and part kinds a project names |
+| `embsim-boards` | [`boards/`](boards) | The P2-EC and the P2-EC32MB from their vendor netlists, the P2 package a core sits in, and the standard catalog of board and part kinds a project names |
 | `embsim-cli` | [`cli/`](cli) | The `embsim` command: survey a netlist, write a starter project, check it, run it (with QEMU as the P2's core, `embsim qemu install` installing the program it runs in), and build a project's own catalog crates into the runner that runs it. The guide is [`PROJECTS.md`](PROJECTS.md) |
 | `yourproject-catalog` | [`cli/catalog-template/`](cli/catalog-template) | The catalog crate `embsim new --catalog` starts, compiled here so it stays true to the API |
 | `custom-project-catalog` | [`examples/custom-project/catalog/`](examples/custom-project/catalog) | A worked example: a project's own part model, board, P2 core and bench component ([`examples/custom-project`](examples/custom-project/README.md)) |
@@ -294,7 +294,7 @@ let system = project.instantiate(&embsim_boards::catalog::StandardCatalog)?.star
 Every board is built by `Board::from_netlist` with a part registry: a
 `kind = "netlist"` board from the catalog's base registry, which places every
 model it knows by its manufacturer part number, and a catalog board kind
-(`p2-ec32mb`) from its own. Before it builds, each board is **surveyed** with
+(`p2-ec`, `p2-ec32mb`) from its own. Before it builds, each board is **surveyed** with
 the registry it will build with (`Project::survey`): the parts with no model,
 named by the part name, number and value a `[[board.model]]` can key on; the
 parts whose model declares other pins than the netlist gives them (a numbered
@@ -334,7 +334,7 @@ embsim run board.toml --for 20ms --net BOARD.VCC
   designator, symbol or nets allow; else that it needs a model), each part
   placed with a pin table the netlist does not use with the table that fits,
   and every connector pin with its name and net. `embsim survey --kind
-  p2-ec32mb` surveys a board kind the catalog ships the same way.
+  p2-ec` surveys a board kind the catalog ships the same way.
 - **`new`** writes the project that answers the checklist as far as the
   catalog can: the board, a `[[board.model]]` choosing the pin table that
   fits for each part the catalog placed with another, a commented stub for
@@ -500,7 +500,7 @@ Per-crate, if you want to iterate on one area:
 cargo test -p embsim-core           # virtual clock, observers, serial PTY
 cargo test -p embsim-models         # ADS122U04, flash, SD, regulators, the plant
 cargo test -p embsim-p2-qemu        # P2 core; with `embsim qemu install` done, -- --include-ignored boots the ROM, the pad-mode and PLL benches
-cargo test -p embsim-boards         # the P2-EC32MB board against its netlist
+cargo test -p embsim-boards         # the P2-EC and P2-EC32MB boards against their netlists
 cargo test -p embsim-memory-inspect # DWARF parser (compiles a tiny C fixture at test time)
 cargo test -p embsim-trace          # trace recorder
 cargo test -p embsim-ui             # web shell render + handlers
@@ -555,9 +555,10 @@ embsim's code, in every crate, is MIT: see [LICENSE](LICENSE). Two crates
 also carry material under other licences, which their licence fields name
 beside MIT, and every `embsim` binary carries it too:
 
-- `embsim-boards` compiles in `boards/netlists/p2_ec32mb.net`, a
-  transcription of Parallax's P2-EC32MB schematic, which Parallax
-  publishes under CC BY-SA 4.0; the transcription is CC BY-SA 4.0 too, so
+- `embsim-boards` compiles in `boards/netlists/p2_ec.net` and
+  `boards/netlists/p2_ec32mb.net`, transcriptions of Parallax's P2-EC and
+  P2-EC32MB schematics, which Parallax publishes under CC BY-SA 4.0; the
+  transcriptions are CC BY-SA 4.0 too, so
   that crate's licence is `MIT AND CC-BY-SA-4.0` (`boards/netlists/LICENSE`).
 - `embsim-p2-qemu` carries the QEMU Propeller 2 target in
   `p2-qemu/qemu-target/`: the target and board are LGPL-2.1-or-later, its

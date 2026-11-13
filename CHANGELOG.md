@@ -33,6 +33,17 @@ the one before it promised, and says so here under **Breaking**.
 
 ### Added
 
+- **The Parallax P2-EC, as a board kind.** `kind = "p2-ec"` is the plain
+  P2 Edge module (no PSRAM) from its vendor netlist,
+  `boards/netlists/p2_ec.net`, a hand transcription of Parallax's
+  P2-EC Rev D schematic (CC BY-SA 4.0, as the P2-EC32MB's): 105 parts, every
+  one placed but the processor slot `U100`, exactly as `p2-ec32mb` is. Every
+  P2 I/O, `P0`–`P63`, reaches the `J203` finger its label names — `P40`–`P57`
+  included, which the P2-EC32MB keeps for its PSRAMs — and so do the `V40`
+  and `V48` bank supplies; the two LEDs are on `P56`/`P57`. In Rust it is
+  `embsim_boards::p2ec::P2Ec`, with the P2-EC32MB's builder
+  (`with_flash_image`, `with_card`, `with_p2`, `registry`, `build`).
+  `boards/projects/p2ec-carrier.toml` powers it from its fingers.
 - **DTR is a pin.** The host kinds' `DTR` is the adapter's data-terminal-
   ready output at the host's rail, active low by default and high while
   asserted with `invert_dtr = true` (`HostRailLine::set_dtr`,
@@ -88,6 +99,13 @@ the one before it promised, and says so here under **Breaking**.
 
 ### Changed
 
+- **The two P2 Edge modules share one builder.** `embsim_boards::
+  edge_module::EdgeModule` is the module with its processor slot to fill,
+  over a `Variant` (its netlist, and the parts only it carries);
+  `ec32mb::Ec32mb` is `EdgeModule<Ec32mbVariant>` and `p2ec::P2Ec`
+  `EdgeModule<P2EcVariant>`. `Ec32mb`'s methods and the `ec32mb` constants
+  are unchanged; the constants the modules share live in `edge_module` and
+  each module re-exports them.
 - **A bus clock costs about half the host time it did.** Every edge of a
   clock a node drives stops virtual time, and two engine costs rode on each
   stop: every advance broadcast to every parked thread, which then fought
