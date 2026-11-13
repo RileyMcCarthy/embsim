@@ -335,12 +335,19 @@ fn the_edge_boards_survey_names_the_parts_no_kind_is_for() {
 }
 
 #[rstest]
-fn a_board_kind_the_catalog_ships_is_surveyed_with_the_registry_it_builds_with() {
+#[case::p2_ec("p2-ec", 105, 80, "61 P53 P2_IO53")]
+#[case::p2_ec32mb("p2-ec32mb", 114, 60, "54 P58/FLASH_MISO P2_IO58")]
+fn a_board_kind_the_catalog_ships_is_surveyed_with_the_registry_it_builds_with(
+    #[case] kind: &str,
+    #[case] parts: usize,
+    #[case] fingers: usize,
+    #[case] row: &str,
+) {
     behaviour!(Test {
         id: "cli.survey-kind",
         covers: Some("cli/src/checklist.rs#survey_kind"),
-        given: "the P2-EC32MB board kind the catalog ships, surveyed from the command line by \
-                its kind",
+        given: "each of the two P2 Edge module board kinds the catalog ships, the P2-EC and the \
+                P2-EC32MB, surveyed from the command line by its kind",
     });
     expect!(
         "slot-left",
@@ -355,28 +362,29 @@ fn a_board_kind_the_catalog_ships_is_surveyed_with_the_registry_it_builds_with()
          rail, 43 is GND on ground",
         "a project wires or mates the module by these connector pins"
     );
-    let output = embsim(&["survey", "--kind", "p2-ec32mb"]);
+    let output = embsim(&["survey", "--kind", kind]);
     assert!(output.status.success(), "{}", stderr(&output));
     let text = squeezed(&stdout(&output));
     assert_says(
         &text,
         &[
-            "kind \"p2-ec32mb\": 114 parts",
-            "113 populated by the catalog",
+            &format!("kind \"{kind}\": {parts} parts"),
+            &format!("{} populated by the catalog", parts - 1),
             "1 need a model",
             "0 placed with a pin table the netlist does not use",
             "U100 value \"P2X8C4M64P\" mpn \"P2X8C4M64P\"",
             "could be: p2 (part number P2X8C4M64P)",
-            "J203 value \"Edge Socket Pads\" 60 pins",
+            &format!("J203 value \"Edge Socket Pads\" {fingers} pins"),
             "41 5V VIN_Edge",
             "43 GND GND",
+            row,
         ],
     );
     let refused = embsim(&["survey", "--kind", "p2-ec64"]);
     assert!(!refused.status.success());
     assert_says(
         &stderr(&refused),
-        &["unknown kind \"p2-ec64\"; the board kinds are \"netlist\", \"p2-ec32mb\""],
+        &["unknown kind \"p2-ec64\"; the board kinds are \"netlist\", \"p2-ec\", \"p2-ec32mb\""],
     );
 }
 

@@ -389,8 +389,9 @@ def binary_notice(version: str, target: str, identity: str) -> str:
 MIT licensed (LICENSE). Besides embsim's own code and the crates listed in
 THIRD-PARTY-LICENSES.txt, the binary carries, as data:
 
-- The P2-EC32MB netlist, a transcription of Parallax's P2-EC32MB Rev B
-  schematic. It is CC BY-SA 4.0, not MIT: boards/netlists/LICENSE.
+- The P2-EC and P2-EC32MB netlists, transcriptions of Parallax's P2-EC
+  Rev D and P2-EC32MB Rev B schematics. They are CC BY-SA 4.0, not MIT:
+  boards/netlists/LICENSE.
 - Parallax's P2 boot ROM (rom_booter_v33k), MIT, Copyright (c) 2019
   Parallax Inc.: p2-qemu/rom/LICENSE-PARALLAX.
 - The QEMU Propeller 2 target that `embsim qemu install` writes out and

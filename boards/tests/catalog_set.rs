@@ -231,6 +231,39 @@ fn a_core_two_catalogs_provide_is_refused_naming_both() {
 }
 
 #[rstest]
+#[case::p2_ec("p2-ec")]
+#[case::p2_ec32mb("p2-ec32mb")]
+fn a_core_a_set_adds_seats_in_either_p2_edge_module(#[case] kind: &str) {
+    behaviour!(Test {
+        id: "catalogs.core-in-either-module",
+        covers: Some("boards/src/catalog.rs#StandardCatalog::board"),
+        given: "a set holding the standard catalog and a core catalog adding one processor \
+                core, and a project seating that core in the P2-EC's or the P2-EC32MB's \
+                processor",
+    });
+    expect!(
+        "seated",
+        "the survey places every part of the module, the processor with the added core, with \
+         nothing left to assign",
+        "both modules leave the same processor slot to the project, and the set offers it \
+         every core it holds"
+    );
+    let mut set = CatalogSet::new();
+    set.add_cores(Cores {
+        name: "project-cores",
+        core: "my-core",
+    })
+    .expect("the core catalog joins");
+    let project = Project::parse(&format!(
+        "[[board]]\nname = \"EC\"\nkind = \"{kind}\"\n[[board.model]]\nvalue = \
+         \"P2X8C4M64P\"\nkind = \"p2\"\n[board.model.options]\ncore = \"my-core\"\n"
+    ))
+    .expect("the text is a project");
+    let survey = project.survey(&set, "EC").expect("the module surveys");
+    assert!(survey.compliant(), "{kind}: {survey}");
+}
+
+#[rstest]
 fn a_part_number_two_catalogs_place_is_refused_on_a_board_that_carries_it() {
     behaviour!(Test {
         id: "catalogs.base-key-clash",

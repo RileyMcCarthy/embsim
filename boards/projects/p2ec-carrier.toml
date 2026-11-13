@@ -1,0 +1,63 @@
+# A P2-EC powered the way a carrier powers it.
+#
+# 5 V on J203 fingers 41 and 42, ground on 43, 44 and 45. The module's own
+# power tree does the rest: the polarity FET, the two bucks, the eight LDOs,
+# the brownout detector. Nothing is stuck.
+#
+# Every one of the 80 fingers has a net on this module: P0-P63 each on its
+# own finger (P53 on 61, P55 on 59), the eight bank supplies on V00-V56, so a
+# carrier's wires may land on any of them (`embsim survey --kind p2-ec`).
+#
+# S301 pole 1 is position 2, labelled FLASH: closed, P61 joins the flash
+# chip-select. S301 pole 3 is position 4: closed, R303 holds P59 down, so a
+# ROM that has loaded a program boots it instead of waiting for a loader.
+#
+# The module comes from the board library (`p2-ec`), every part but the
+# processor placed. The processor slot takes the P2 package with no core
+# running inside it: `held-in-reset`, its pads released, the chip before it
+# runs.
+
+[[board]]
+name = "P2EC"
+kind = "p2-ec"
+
+[[board.model]]
+value = "P2X8C4M64P"
+kind = "p2"
+[board.model.options]
+core = "held-in-reset"
+
+[[wire]]
+from = "CARRIER.5V"
+to = "P2EC.J203.41"
+volts = 5.0
+
+[[wire]]
+from = "CARRIER.5Vb"
+to = "P2EC.J203.42"
+volts = 5.0
+
+[[wire]]
+from = "CARRIER.GND"
+to = "P2EC.J203.43"
+volts = 0.0
+
+[[wire]]
+from = "CARRIER.GNDb"
+to = "P2EC.J203.44"
+volts = 0.0
+
+[[wire]]
+from = "CARRIER.GNDc"
+to = "P2EC.J203.45"
+volts = 0.0
+
+[[switch]]
+part = "P2EC.S301"
+pole = 1
+state = "closed"
+
+[[switch]]
+part = "P2EC.S301"
+pole = 3
+state = "closed"

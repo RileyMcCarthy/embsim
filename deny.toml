@@ -52,9 +52,10 @@ allow = [
 ]
 confidence-threshold = 0.8
 
-# embsim-boards compiles in `boards/netlists/p2_ec32mb.net`, a transcription of
-# Parallax's P2-EC32MB Rev B schematic, which Parallax publishes under
-# CC BY-SA 4.0. ShareAlike makes the transcription CC BY-SA 4.0 too, so the
+# embsim-boards compiles in `boards/netlists/p2_ec.net` and
+# `boards/netlists/p2_ec32mb.net`, transcriptions of Parallax's P2-EC Rev D and
+# P2-EC32MB Rev B schematics, which Parallax publishes under CC BY-SA 4.0.
+# ShareAlike makes the transcriptions CC BY-SA 4.0 too, so the
 # crate is `MIT AND CC-BY-SA-4.0`. See boards/netlists/LICENSE. (The reason
 # lives in this comment: cargo-deny 0.19's exception entries take no `reason`.)
 [[licenses.exceptions]]
