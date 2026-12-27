@@ -44,6 +44,12 @@ the one before it promised, and says so here under **Breaking**.
   `embsim_boards::p2ec::P2Ec`, with the P2-EC32MB's builder
   (`with_flash_image`, `with_card`, `with_p2`, `registry`, `build`).
   `boards/projects/p2ec-carrier.toml` powers it from its fingers.
+- **An SD card can take time to program a block.** The `sd-card` kind's
+  `write_busy = "500us"` (`SdCard::with_write_busy`) holds the card's data
+  line low for that long after each block it accepts, whether or not it is
+  still selected, and the card takes nothing until it is done. Without it a
+  block is programmed at once. Whoever clocks an `SdCard` tells it the time
+  with `SdCard::set_now_ns`; `SdCardComponent` does.
 - **DTR is a pin.** The host kinds' `DTR` is the adapter's data-terminal-
   ready output at the host's rail, active low by default and high while
   asserted with `invert_dtr = true` (`HostRailLine::set_dtr`,

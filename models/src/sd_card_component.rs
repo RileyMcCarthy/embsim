@@ -24,6 +24,10 @@
 //! approximation: in SPI mode a card's response is queued by an earlier
 //! command and never depends on the byte arriving now.
 //!
+//! That holds for a card programming a block too. It lets go of its data line
+//! on the clock, so the byte that was already going out when the card finished
+//! still reads as busy, and the next one as ready.
+//!
 //! # Clock edges
 //!
 //! Both SPI modes an SD card accepts — mode 0 and mode 3 — **sample on the
@@ -66,6 +70,7 @@ use embsim_board::{
     digital_drive, AttachError, Component, ComponentNetIo, DeadBand, DigitalReceiver, Level,
     PinDecl, PinHandle, Thresholds, Volts,
 };
+use embsim_core::virtual_clock;
 use tracing::trace;
 
 use crate::sd_card::SdCard;
@@ -329,6 +334,7 @@ impl Component for SdCardComponent {
                 wire.in_count = 0;
                 wire.out_count = 0;
                 let mut card = card.lock().expect("card mutex");
+                card.set_now_ns(virtual_clock::virtual_ns());
                 card.set_selected(selected);
                 wire.out_byte = card.peek_miso();
                 drop(card);
@@ -386,6 +392,7 @@ impl Component for SdCardComponent {
                         // The card consumes the byte; what it returns is what
                         // has already been shifted out, bit by bit.
                         let mut card = card.lock().expect("card mutex");
+                        card.set_now_ns(virtual_clock::virtual_ns());
                         card.xfer(byte);
                         wire.spi_mode = card.in_spi_mode();
                         drop(card);

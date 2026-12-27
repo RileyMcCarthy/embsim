@@ -58,6 +58,7 @@
 //! project's own kinds — into one catalog a project is built with.
 
 use std::path::Path;
+use std::time::Duration;
 
 use embsim_board::registry::ComponentCtor;
 use embsim_board::{
@@ -1325,19 +1326,21 @@ fn sd_card_kind(
              project file",
         )
     })?;
+    let write_busy = options.duration("write_busy")?.unwrap_or(0);
     options.finish()?;
     let path = assignment.dir.join(&image);
     let blocks = read_image(&path).map_err(|err| {
         assignment.error(format!("cannot read card image {}: {err}", path.display()))
     })?;
-    sd_model(blocks, table).register(registry, assignment.key);
+    let card = SdCard::with_image(blocks).with_write_busy(Duration::from_nanos(write_busy));
+    sd_model(card, table).register(registry, assignment.key);
     Ok(())
 }
 
-/// A card holding `blocks` in a socket whose pins are `table`.
-pub(crate) fn sd_model(blocks: Vec<u8>, table: (&'static str, &'static [PinDecl])) -> Model {
+/// `card` in a socket whose pins are `table`.
+pub(crate) fn sd_model(card: SdCard, table: (&'static str, &'static [PinDecl])) -> Model {
     Model::with_table(named("sd-card", table.0), table.1, move |_| {
-        Box::new(SdCardComponent::new(SdCard::with_image(blocks.clone())).with_pins(table.1))
+        Box::new(SdCardComponent::new(card.clone()).with_pins(table.1))
     })
 }
 
@@ -1991,6 +1994,10 @@ mod tests {
                 "\"boot.bin\"",
                 "a file the part holds from address 0, the rest erased, relative to the project \
                  file",
+            )),
+            ("sd-card", "write_busy") => Some((
+                "\"500us\"",
+                "how long the card is busy after each block it takes, none if it is not given",
             )),
             _ => None,
         }
