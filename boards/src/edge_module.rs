@@ -396,7 +396,7 @@ impl<V: Variant> EdgeModule<V> {
         // An empty socket stays a board boundary: there is no card to model, and
         // pretending otherwise would drive MISO for a slot with nothing in it.
         if let Some(card) = self.sd {
-            sd_model(card.blocks, by_function(&SD_TABLES)).register(&mut registry, SOCKET_PART);
+            sd_model(card, by_function(&SD_TABLES)).register(&mut registry, SOCKET_PART);
         }
 
         if let Some(ctor) = self.p2 {

@@ -59,6 +59,7 @@ mod machine_parts;
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use embsim_board::{
     digital_drive, jesd8c01_lvcmos_thresholds, level_of, netlist, AttachError, Board, Component,
@@ -772,6 +773,64 @@ fn a_block_written_over_nets_reads_back_over_nets() {
     assert_eq!(read, payload, "and came back byte for byte");
     drop(pins);
     bench.finish();
+}
+
+/// How long the slow card's block takes to program: a thousand times what the
+/// bus takes to clock a byte here, so it is the clock that ends it.
+const WRITE_BUSY: Duration = Duration::from_millis(50);
+
+#[test]
+fn a_slow_card_holds_its_data_line_low_until_the_block_is_programmed() {
+    behaviour!(Test {
+        id: "sd-card.busy-while-programming",
+        covers: Some("models/src/sd_card.rs#SdCard::with_write_busy"),
+        given: "an SD card on four wires that takes 50 ms to program a block, sent one block and \
+                then deselected and selected again",
+    });
+    expect!(
+        "busy",
+        "the card reads as busy straight after the block, and still does when it is selected \
+         again"
+    );
+    expect!(
+        "ready",
+        "once 50 ms have passed, the card reads as ready from the second byte clocked",
+        "a card lets go of its data line on the clock, so a byte passes before the host sees it"
+    );
+    let (bench, _card) = spi_bench(SdCard::blank(CARD_CAPACITY).with_write_busy(WRITE_BUSY));
+    let pins = bench.handles.lock().expect("master pins");
+    open_bus(&pins);
+    assert_eq!(net_command(&pins, 0, 0, 1), vec![0x01], "CMD0 reports idle");
+    assert_eq!(net_command(&pins, 24, 3, 1), vec![0x00], "CMD24 accepted");
+    exchange(&pins, 0xFE);
+    for _ in 0..BLOCK_LEN + 2 {
+        exchange(&pins, 0xA5);
+    }
+    assert_eq!(exchange(&pins, 0xFF) & 0x1F, 0x05, "the block is accepted");
+    let accepted_at = virtual_clock::virtual_ns();
+
+    let busy = exchange(&pins, 0xFF);
+    let cs = pins.cs.as_ref().unwrap();
+    drive_and_settle(cs, Level::High);
+    drive_and_settle(cs, Level::Low);
+    let reselected = exchange(&pins, 0xFF);
+    let reselected_at = virtual_clock::virtual_ns();
+    virtual_clock::wait_virtual_ns(accepted_at + WRITE_BUSY.as_nanos() as u64);
+    exchange(&pins, 0xFF);
+    let ready = exchange(&pins, 0xFF);
+    drop(pins);
+    bench.finish();
+
+    assert!(
+        reselected_at < accepted_at + WRITE_BUSY.as_nanos() as u64 / 2,
+        "the case itself took {} ns of the card's time",
+        reselected_at - accepted_at
+    );
+    assert_eq!(
+        [busy, reselected, ready],
+        [0x00, 0x00, 0xFF],
+        "after the block, selected again, and once it is programmed"
+    );
 }
 
 /// The control that makes the tests above mean something.

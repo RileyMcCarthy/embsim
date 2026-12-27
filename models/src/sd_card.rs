@@ -29,10 +29,20 @@
 //!
 //! Card-detect and write-protect switches, CRC checking (the card accepts any
 //! CRC, as a real card does in SPI mode until `CMD59` turns checking on), the
-//! `CMD59` / erase / lock-unlock command groups, multi-voltage negotiation
-//! beyond the `CMD8` echo, and any notion of programming time — a write
-//! completes in one busy byte rather than milliseconds. A host that depends on
-//! any of those gets an optimistic answer here.
+//! `CMD59` / erase / lock-unlock command groups, and multi-voltage negotiation
+//! beyond the `CMD8` echo. A host that depends on any of those gets an
+//! optimistic answer here.
+//!
+//! # Programming time
+//!
+//! A card holds its data line low while it programs a block it has accepted,
+//! and a host may send nothing more until it lets go. How long is a property
+//! of the card, typically well under a millisecond with the odd pause of tens
+//! or hundreds: [`SdCard::with_write_busy`] sets it, the same for every
+//! block. Without it a block is programmed at once. The card has no clock of
+//! its own, so whoever clocks its bus tells it the time
+//! ([`SdCard::set_now_ns`]). Programming runs on while the card is
+//! deselected, and a card selected again before it is done is still busy.
 //!
 //! # Byte-level, with an exact bit-level escape hatch
 //!
@@ -44,6 +54,7 @@
 //! now. [`crate::sd_card_component`] is built on exactly that.
 
 use std::collections::VecDeque;
+use std::time::Duration;
 
 use tracing::debug;
 
@@ -55,6 +66,9 @@ pub const BLOCK_LEN: usize = 512;
 const R1_READY: u8 = 0x00;
 const R1_IDLE: u8 = 0x01;
 const R1_ILLEGAL: u8 = 0x04;
+
+/// What a card shows while it programs a block: its data line held low.
+const BUSY: u8 = 0x00;
 
 /// Data-block start token for single-block read/write.
 const TOKEN_START: u8 = 0xFE;
@@ -84,7 +98,7 @@ enum Phase {
 }
 
 /// A card that speaks SPI-mode SD over one-byte exchanges.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SdCard {
     /// The disk image. Length should be a multiple of [`BLOCK_LEN`].
     pub blocks: Vec<u8>,
@@ -108,6 +122,12 @@ pub struct SdCard {
     multi_write: Option<u32>,
     /// Next block of a `CMD18` multi-block read, while one is running.
     multi_read: Option<u32>,
+    /// How long the card takes to program a block it has accepted.
+    write_busy_ns: u64,
+    /// The time, as last told ([`SdCard::set_now_ns`]).
+    now_ns: u64,
+    /// When the block being programmed is done.
+    busy_until_ns: u64,
     phase: Phase,
     /// Bytes queued to return to the host, oldest first.
     out: VecDeque<u8>,
@@ -161,6 +181,9 @@ impl SdCard {
             pending_write: None,
             multi_write: None,
             multi_read: None,
+            write_busy_ns: 0,
+            now_ns: 0,
+            busy_until_ns: 0,
             phase: Phase::Command,
             out: VecDeque::new(),
             frame: Vec::new(),
@@ -170,6 +193,24 @@ impl SdCard {
             writes: Vec::new(),
             trace: None,
         }
+    }
+
+    /// Take `busy` to program each block written (module docs, "Programming
+    /// time").
+    #[must_use]
+    pub fn with_write_busy(mut self, busy: Duration) -> Self {
+        self.write_busy_ns = u64::try_from(busy.as_nanos()).unwrap_or(u64::MAX);
+        self
+    }
+
+    /// Tell the card the time, in nanoseconds of the caller's clock.
+    pub fn set_now_ns(&mut self, now_ns: u64) {
+        self.now_ns = now_ns;
+    }
+
+    /// Whether the card is programming a block.
+    pub fn is_busy(&self) -> bool {
+        self.now_ns < self.busy_until_ns
     }
 
     /// Record every byte exchange, up to [`Self::TRACE_LIMIT`].
@@ -231,6 +272,7 @@ impl SdCard {
         }
         match self.phase {
             Phase::Responding => self.out.front().copied().unwrap_or(0xFF),
+            _ if self.is_busy() => BUSY,
             // Command and block-receive phases hold the line idle-high while
             // they take bytes in, exactly as `xfer_inner` returns.
             _ => 0xFF,
@@ -252,8 +294,8 @@ impl SdCard {
     /// Exchange one byte: the host shifts `mosi` in, the card shifts one out.
     ///
     /// SPI is symmetric, so every host byte produces exactly one card byte —
-    /// `$FF` whenever the card has nothing to say, which is also how it signals
-    /// "busy" and how the host clocks responses out.
+    /// `$FF` whenever the card has nothing to say, which is how the host clocks
+    /// responses out, and `$00` while it is busy ([`Self::is_busy`]).
     pub fn xfer(&mut self, mosi: u8) -> u8 {
         let miso = self.xfer_inner(mosi);
         if let Some(log) = self.trace.as_mut() {
@@ -280,6 +322,7 @@ impl SdCard {
                 self.phase = self.after_responding();
                 0xFF
             }
+            _ if self.is_busy() => BUSY,
             Phase::ReceivingBlock { addr, got } => self.receive_block_byte(mosi, addr, got),
             Phase::MultiRead { addr } => self.multi_read_byte(mosi, addr),
             Phase::Command => {
@@ -370,7 +413,7 @@ impl SdCard {
             if self.multi_write.is_some() && mosi == TOKEN_STOP_TRAN {
                 self.multi_write = None;
                 self.incoming.clear();
-                self.out.push_back(0xFF); // one busy byte, then ready
+                self.out.push_back(0xFF);
                 self.phase = Phase::Responding;
                 return 0xFF;
             }
@@ -408,9 +451,9 @@ impl SdCard {
                 self.writes.push(addr);
                 self.multi_write = Some(addr.wrapping_add(1));
             }
-            // Data-accepted token, then one busy byte before ready.
+            // The data-accepted token, then busy until the block is programmed.
             self.out.push_back(TOKEN_ACCEPTED);
-            self.out.push_back(0xFF);
+            self.busy_until_ns = self.now_ns.saturating_add(self.write_busy_ns);
             self.phase = Phase::Responding;
         }
         0xFF
@@ -746,7 +789,7 @@ mod tests {
     }
 
     /// CMD25 multi-block write ended by the `$FD` stop token clears
-    /// `multi_write` and returns to Command after the busy byte.
+    /// `multi_write` and returns to Command.
     #[test]
     fn stop_token_ends_a_multi_block_write_cleanly() {
         let mut card = powered();
@@ -784,6 +827,86 @@ mod tests {
         assert_eq!(card.phase, Phase::Command);
 
         // Subsequent command still accepted.
+        assert_eq!(command(&mut card, 0, 0, 1), vec![R1_IDLE]);
+    }
+
+    /// Write `payload` to block `addr`, up to the data-accepted token.
+    fn write_block(card: &mut SdCard, addr: u32) {
+        assert_eq!(command(card, 24, addr, 1), vec![R1_READY]);
+        card.xfer(TOKEN_START);
+        for _ in 0..BLOCK_LEN + 2 {
+            card.xfer(0xA5);
+        }
+        assert_eq!(card.xfer(0xFF) & 0x1F, TOKEN_ACCEPTED);
+    }
+
+    #[test]
+    fn a_card_without_a_programming_time_is_ready_at_once() {
+        let mut card = powered();
+        write_block(&mut card, 1);
+        assert!(!card.is_busy());
+        assert_eq!(card.xfer(0xFF), 0xFF);
+    }
+
+    #[test]
+    fn a_card_is_busy_until_its_block_is_programmed() {
+        let mut card = SdCard::blank(CAPACITY).with_write_busy(Duration::from_micros(500));
+        card.set_selected(true);
+        card.set_now_ns(1_000);
+        write_block(&mut card, 1);
+
+        card.set_now_ns(500_999);
+        assert_eq!(card.peek_miso(), BUSY);
+        assert_eq!(card.xfer(0xFF), BUSY);
+        // A command sent to a busy card is not taken.
+        for b in [0x40, 0, 0, 0, 0, 0x95] {
+            assert_eq!(card.xfer(b), BUSY);
+        }
+
+        card.set_now_ns(501_000);
+        assert_eq!(card.xfer(0xFF), 0xFF);
+        assert_eq!(command(&mut card, 0, 0, 1), vec![R1_IDLE]);
+    }
+
+    #[test]
+    fn a_card_goes_on_programming_while_deselected() {
+        let mut card = SdCard::blank(CAPACITY).with_write_busy(Duration::from_micros(500));
+        card.set_selected(true);
+        write_block(&mut card, 1);
+
+        card.set_selected(false);
+        assert_eq!(card.peek_miso(), 0xFF, "a deselected card shows nothing");
+        card.set_now_ns(100_000);
+        card.set_selected(true);
+        assert_eq!(card.xfer(0xFF), BUSY);
+
+        card.set_selected(false);
+        card.set_now_ns(500_000);
+        card.set_selected(true);
+        assert_eq!(command(&mut card, 0, 0, 1), vec![R1_IDLE]);
+    }
+
+    /// Each block of a `CMD25` write is programmed before the card takes the
+    /// next.
+    #[test]
+    fn a_multi_block_write_is_busy_after_each_block() {
+        let mut card = SdCard::blank(CAPACITY).with_write_busy(Duration::from_micros(500));
+        card.set_selected(true);
+        assert_eq!(command(&mut card, 25, 1, 1), vec![R1_READY]);
+        for block in 0..2u64 {
+            card.set_now_ns(block * 1_000_000);
+            card.xfer(TOKEN_MULTI_START);
+            for _ in 0..BLOCK_LEN + 2 {
+                card.xfer(0x5A);
+            }
+            assert_eq!(card.xfer(0xFF) & 0x1F, TOKEN_ACCEPTED);
+            assert_eq!(card.xfer(0xFF), BUSY);
+        }
+        card.set_now_ns(2_000_000);
+        assert_eq!(card.xfer(0xFF), 0xFF);
+        card.xfer(TOKEN_STOP_TRAN);
+        wait_ready(&mut card);
+        assert_eq!(card.writes, vec![1, 2]);
         assert_eq!(command(&mut card, 0, 0, 1), vec![R1_IDLE]);
     }
 }
